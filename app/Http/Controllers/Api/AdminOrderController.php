@@ -824,6 +824,8 @@ class AdminOrderController extends Controller
             ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoFile))
             : '';
 
+        $isCod = $order->payment_method === 'COD';
+
         $data = [
             'logo' => $logo,
             'brand' => (string) \App\Models\Setting::get('store_brand', 'Akar Tani Kimia'),
@@ -833,6 +835,8 @@ class AdminOrderController extends Controller
             'barcode' => $barcode,
             'weight' => $weightKg,
             'totalQty' => (int) $order->items->sum('quantity'),
+            'isCod' => $isCod,
+            'codAmount' => $isCod ? (int) $order->grand_total : 0,
             'sender' => [
                 'name' => (string) ($origin->contact_name ?? '-'),
                 'phone' => (string) ($origin->contact_phone ?? '-'),

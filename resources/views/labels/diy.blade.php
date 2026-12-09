@@ -26,6 +26,10 @@
         .bc { padding: 0 2mm 1.6mm; text-align: center; }
         .bc div { display: inline-block; }
         .bc-sm svg, .bc-sm img { max-height: 9mm; }
+        .badge { display: inline-block; padding: 0.5mm 2mm; border-radius: 2mm; font-size: 8px; font-weight: bold; color: #fff; }
+        .badge-cod { background: #c0392b; }
+        .badge-noncod { background: #4f8a1f; }
+        .cod-amount { font-size: 10px; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -42,7 +46,8 @@
             </td>
             <td class="p right" style="width:45%;">
                 <span class="courier">{{ $courier }}</span><br>
-                <span class="small b">{{ $service }}</span>
+                <span class="small b">{{ $service }}</span><br>
+                <span class="badge {{ $isCod ? 'badge-cod' : 'badge-noncod' }}">{{ $isCod ? 'COD' : 'NON COD' }}</span>
             </td>
         </tr>
     </table>
@@ -54,6 +59,9 @@
     </div>
     @if ($barcode !== '')
         <div class="bc bc-sm">{!! $barcode !!}</div>
+    @endif
+    @if ($isCod)
+        <div class="p center cod-amount">Tagihan COD: Rp{{ number_format($codAmount, 0, ',', '.') }}</div>
     @endif
     <div class="divider"></div>
 
