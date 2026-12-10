@@ -26,9 +26,7 @@
         .bc { padding: 0 2mm 1.6mm; text-align: center; }
         .bc div { display: inline-block; }
         .bc-sm svg, .bc-sm img { max-height: 9mm; }
-        .badge { display: inline-block; padding: 0.5mm 2mm; border-radius: 2mm; font-size: 8px; font-weight: bold; color: #fff; }
-        .badge-cod { background: #c0392b; }
-        .badge-noncod { background: #4f8a1f; }
+        .cod-label { font-size: 13px; font-weight: bold; color: #111; }
         .cod-amount { font-size: 10px; font-weight: bold; }
     </style>
 </head>
@@ -37,17 +35,21 @@
     {{-- Header --}}
     <table>
         <tr>
-            <td class="p" style="width:55%;">
+            <td class="p" style="width:35%;">
                 @if (($logo ?? '') !== '')
                     <img src="{{ $logo }}" style="height:6mm;" alt="">
                 @else
                     <span class="brand">{{ $brand }}</span>
                 @endif
             </td>
-            <td class="p right" style="width:45%;">
+            <td class="p center" style="width:30%;">
+                @if ($isCod)
+                    <span class="cod-label">COD</span>
+                @endif
+            </td>
+            <td class="p right" style="width:35%;">
                 <span class="courier">{{ $courier }}</span><br>
-                <span class="small b">{{ $service }}</span><br>
-                <span class="badge {{ $isCod ? 'badge-cod' : 'badge-noncod' }}">{{ $isCod ? 'COD' : 'NON COD' }}</span>
+                <span class="small b">{{ $service }}</span>
             </td>
         </tr>
     </table>
