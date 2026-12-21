@@ -352,13 +352,15 @@ class AdminReportController extends Controller
     public function customers(Request $request): JsonResponse
     {
         $anchor = $this->resolveMonth($request);
-        $data = $this->buildCustomerRows($anchor);
+        $allTime = $request->query('range') === 'all';
+        $data = $this->buildCustomerRows($anchor, $allTime);
 
         return response()->json([
             'data' => $data,
             'meta' => [
                 'month' => $anchor->format('Y-m'),
-                'month_label' => $anchor->translatedFormat('F Y'),
+                'month_label' => $allTime ? 'Semua Waktu' : $anchor->translatedFormat('F Y'),
+                'range' => $allTime ? 'all' : 'month',
                 'customer_count' => count($data),
                 'repeat_count' => collect($data)->where('is_repeat', true)->count(),
                 'new_count' => collect($data)->where('is_repeat', false)->count(),
@@ -366,11 +368,12 @@ class AdminReportController extends Controller
         ]);
     }
 
-    /** Excel dari data yang persis sama dgn halaman laporan pelanggan (top 50 bulan terpilih). */
+    /** Excel dari data yang persis sama dgn halaman laporan pelanggan (top 50, bulan terpilih atau semua waktu). */
     public function customersExport(Request $request): Response
     {
         $anchor = $this->resolveMonth($request);
-        $data = $this->buildCustomerRows($anchor);
+        $allTime = $request->query('range') === 'all';
+        $data = $this->buildCustomerRows($anchor, $allTime);
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -397,7 +400,7 @@ class AdminReportController extends Controller
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
-        $filename = 'pelanggan-'.$anchor->format('Y-m').'.xlsx';
+        $filename = 'pelanggan-'.($allTime ? 'semua-waktu' : $anchor->format('Y-m')).'.xlsx';
 
         $writer = new Xlsx($spreadsheet);
         ob_start();
@@ -411,15 +414,19 @@ class AdminReportController extends Controller
     }
 
     /** @return array<int, array{name:string,phone:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool}> */
-    private function buildCustomerRows(Carbon $anchor): array
+    private function buildCustomerRows(Carbon $anchor, bool $allTime = false): array
     {
-        $start = $anchor->copy()->startOfMonth();
-        $end = $anchor->copy()->endOfMonth();
         $revenueDate = 'COALESCE(paid_at, created_at)';
 
-        $rows = Order::query()
-            ->whereIn('status', self::PAID_STATUSES)
-            ->whereRaw("$revenueDate BETWEEN ? AND ?", [$start, $end])
+        $query = Order::query()->whereIn('status', self::PAID_STATUSES);
+
+        if (! $allTime) {
+            $start = $anchor->copy()->startOfMonth();
+            $end = $anchor->copy()->endOfMonth();
+            $query->whereRaw("$revenueDate BETWEEN ? AND ?", [$start, $end]);
+        }
+
+        $rows = $query
             ->selectRaw('user_id, COUNT(*) as order_count, SUM(grand_total) as total_spent')
             ->groupBy('user_id')
             ->orderByDesc('total_spent')
