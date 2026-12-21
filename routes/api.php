@@ -102,6 +102,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::get('/reports/shipping', [AdminReportController::class, 'shipping']);
         Route::get('/reports/stock', [AdminReportController::class, 'stock']);
         Route::get('/reports/customers', [AdminReportController::class, 'customers']);
+        Route::get('/reports/customers/export', [AdminReportController::class, 'customersExport']);
         if (config('features.reseller')) {
             Route::get('/reports/resellers', [AdminReportController::class, 'resellers']);
         }

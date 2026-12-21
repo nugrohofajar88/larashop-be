@@ -11,8 +11,11 @@ use App\Models\WaMessage;
 use App\Support\ApiData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AdminReportController extends Controller
 {
@@ -297,6 +300,67 @@ class AdminReportController extends Controller
     public function customers(Request $request): JsonResponse
     {
         $anchor = $this->resolveMonth($request);
+        $data = $this->buildCustomerRows($anchor);
+
+        return response()->json([
+            'data' => $data,
+            'meta' => [
+                'month' => $anchor->format('Y-m'),
+                'month_label' => $anchor->translatedFormat('F Y'),
+                'customer_count' => count($data),
+                'repeat_count' => collect($data)->where('is_repeat', true)->count(),
+                'new_count' => collect($data)->where('is_repeat', false)->count(),
+            ],
+        ]);
+    }
+
+    /** Excel dari data yang persis sama dgn halaman laporan pelanggan (top 50 bulan terpilih). */
+    public function customersExport(Request $request): Response
+    {
+        $anchor = $this->resolveMonth($request);
+        $data = $this->buildCustomerRows($anchor);
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Pelanggan');
+
+        $headers = ['#', 'Nama', 'Telepon', 'Jumlah Order', 'Total Belanja', 'Tipe'];
+        $sheet->fromArray($headers, null, 'A1');
+        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+
+        $rowNum = 2;
+        foreach ($data as $i => $row) {
+            $sheet->fromArray([
+                $i + 1,
+                $row['name'],
+                $row['phone'],
+                $row['order_count'],
+                $row['total_spent_value'],
+                $row['is_repeat'] ? 'Berulang' : 'Baru',
+            ], null, "A{$rowNum}");
+            $rowNum++;
+        }
+
+        foreach (range('A', 'F') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $filename = 'pelanggan-'.$anchor->format('Y-m').'.xlsx';
+
+        $writer = new Xlsx($spreadsheet);
+        ob_start();
+        $writer->save('php://output');
+        $content = ob_get_clean();
+
+        return response($content, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    /** @return array<int, array{name:string,phone:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool}> */
+    private function buildCustomerRows(Carbon $anchor): array
+    {
         $start = $anchor->copy()->startOfMonth();
         $end = $anchor->copy()->endOfMonth();
         $revenueDate = 'COALESCE(paid_at, created_at)';
@@ -312,7 +376,7 @@ class AdminReportController extends Controller
 
         $users = User::query()->whereIn('id', $rows->pluck('user_id'))->get(['id', 'name', 'phone'])->keyBy('id');
 
-        $data = $rows->map(function ($r) use ($users): array {
+        return $rows->map(function ($r) use ($users): array {
             $user = $users->get($r->user_id);
 
             return [
@@ -324,17 +388,6 @@ class AdminReportController extends Controller
                 'is_repeat' => (int) $r->order_count > 1,
             ];
         })->values()->all();
-
-        return response()->json([
-            'data' => $data,
-            'meta' => [
-                'month' => $anchor->format('Y-m'),
-                'month_label' => $anchor->translatedFormat('F Y'),
-                'customer_count' => $rows->count(),
-                'repeat_count' => collect($data)->where('is_repeat', true)->count(),
-                'new_count' => collect($data)->where('is_repeat', false)->count(),
-            ],
-        ]);
     }
 
     /** Laporan performa reseller - top reseller berdasarkan komisi dikonfirmasi pada bulan terpilih. */
