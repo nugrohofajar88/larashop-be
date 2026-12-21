@@ -40,6 +40,70 @@ class AdminReportController extends Controller
     public function products(Request $request): JsonResponse
     {
         $anchor = $this->resolveMonth($request);
+        $data = $this->buildProductRows($anchor);
+        $totalQty = collect($data)->sum('qty');
+        $totalOmzetValue = collect($data)->sum('omzet_value');
+
+        return response()->json([
+            'data' => $data,
+            'meta' => [
+                'month' => $anchor->format('Y-m'),
+                'month_label' => $anchor->translatedFormat('F Y'),
+                'product_count' => count($data),
+                'total_qty' => (int) $totalQty,
+                'total_omzet' => ApiData::rupiah((int) $totalOmzetValue),
+                'total_omzet_value' => (int) $totalOmzetValue,
+            ],
+        ]);
+    }
+
+    /** Excel dari data yang persis sama dgn halaman laporan penjualan per produk (bulan terpilih). */
+    public function productsExport(Request $request): Response
+    {
+        $anchor = $this->resolveMonth($request);
+        $data = $this->buildProductRows($anchor);
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Penjualan Produk');
+
+        $headers = ['#', 'Produk', 'Varian', 'Qty Terjual', 'Jumlah Order', 'Omzet'];
+        $sheet->fromArray($headers, null, 'A1');
+        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+
+        $rowNum = 2;
+        foreach ($data as $i => $row) {
+            $sheet->fromArray([
+                $i + 1,
+                $row['product_name'],
+                $row['variant_label'] ?: '-',
+                $row['qty'],
+                $row['order_count'],
+                $row['omzet_value'],
+            ], null, "A{$rowNum}");
+            $rowNum++;
+        }
+
+        foreach (range('A', 'F') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $filename = 'penjualan-produk-'.$anchor->format('Y-m').'.xlsx';
+
+        $writer = new Xlsx($spreadsheet);
+        ob_start();
+        $writer->save('php://output');
+        $content = ob_get_clean();
+
+        return response($content, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    /** @return array<int, array{product_name:string,variant_label:?string,qty:int,omzet:string,omzet_value:int,order_count:int}> */
+    private function buildProductRows(Carbon $anchor): array
+    {
         $start = $anchor->copy()->startOfMonth();
         $end = $anchor->copy()->endOfMonth();
         $revenueDate = 'COALESCE(orders.paid_at, orders.created_at)';
@@ -59,7 +123,7 @@ class AdminReportController extends Controller
         // variannya, lalu varian di dalam tiap produk diurutkan omzet-nya sendiri -
         // supaya varian dari produk yang sama selalu berdekatan (tidak "loncat" jauh
         // gara-gara ke-interleave sama produk lain kalau sortnya cuma per baris varian).
-        $data = $rows->groupBy('product_name')
+        return $rows->groupBy('product_name')
             ->map(fn ($variants, $productName) => [
                 'product_name' => $productName,
                 'total_omzet_value' => (int) $variants->sum('omzet'),
@@ -77,18 +141,6 @@ class AdminReportController extends Controller
             ]))
             ->values()
             ->all();
-
-        return response()->json([
-            'data' => $data,
-            'meta' => [
-                'month' => $anchor->format('Y-m'),
-                'month_label' => $anchor->translatedFormat('F Y'),
-                'product_count' => $rows->count(),
-                'total_qty' => (int) $rows->sum('qty'),
-                'total_omzet' => ApiData::rupiah((int) $rows->sum('omzet')),
-                'total_omzet_value' => (int) $rows->sum('omzet'),
-            ],
-        ]);
     }
 
     /**

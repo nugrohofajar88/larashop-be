@@ -99,6 +99,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::get('/reports/trend', [AdminReportController::class, 'trend']);
         Route::post('/ai-assistant/ask', [AdminAiAssistantController::class, 'ask']);
         Route::get('/reports/products', [AdminReportController::class, 'products']);
+        Route::get('/reports/products/export', [AdminReportController::class, 'productsExport']);
         Route::get('/reports/shipping', [AdminReportController::class, 'shipping']);
         Route::get('/reports/stock', [AdminReportController::class, 'stock']);
         Route::get('/reports/customers', [AdminReportController::class, 'customers']);
