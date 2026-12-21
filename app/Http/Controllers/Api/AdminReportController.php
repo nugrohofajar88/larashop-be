@@ -368,12 +368,15 @@ class AdminReportController extends Controller
         ]);
     }
 
-    /** Excel dari data yang persis sama dgn halaman laporan pelanggan (top 50, bulan terpilih atau semua waktu). */
+    /**
+     * Excel laporan pelanggan (bulan terpilih atau semua waktu) - BEDA dgn halaman
+     * web (top 50): export ambil SELURUH pelanggan, tanpa limit.
+     */
     public function customersExport(Request $request): Response
     {
         $anchor = $this->resolveMonth($request);
         $allTime = $request->query('range') === 'all';
-        $data = $this->buildCustomerRows($anchor, $allTime);
+        $data = $this->buildCustomerRows($anchor, $allTime, limit: null);
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -414,7 +417,7 @@ class AdminReportController extends Controller
     }
 
     /** @return array<int, array{name:string,phone:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool}> */
-    private function buildCustomerRows(Carbon $anchor, bool $allTime = false): array
+    private function buildCustomerRows(Carbon $anchor, bool $allTime = false, ?int $limit = 50): array
     {
         $revenueDate = 'COALESCE(paid_at, created_at)';
 
@@ -426,12 +429,16 @@ class AdminReportController extends Controller
             $query->whereRaw("$revenueDate BETWEEN ? AND ?", [$start, $end]);
         }
 
-        $rows = $query
+        $query = $query
             ->selectRaw('user_id, COUNT(*) as order_count, SUM(grand_total) as total_spent')
             ->groupBy('user_id')
-            ->orderByDesc('total_spent')
-            ->limit(50)
-            ->get();
+            ->orderByDesc('total_spent');
+
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        $rows = $query->get();
 
         $users = User::query()->whereIn('id', $rows->pluck('user_id'))->get(['id', 'name', 'phone'])->keyBy('id');
 
