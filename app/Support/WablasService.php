@@ -28,6 +28,19 @@ class WablasService implements WhatsappGateway
         ], $phone);
     }
 
+    /**
+     * Kirim dokumen (PDF/dll, dari URL) via Wablas. $filename tak dipakai Wablas
+     * (cuma dipakai Fonnte) - dibiarkan di signature biar kontraknya seragam.
+     */
+    public function sendDocument(string $phone, string $documentUrl, string $filename, string $caption = ''): bool
+    {
+        return $this->send('/api/send-document', [
+            'phone' => $phone,
+            'document' => $documentUrl,
+            'caption' => $caption,
+        ], $phone);
+    }
+
     protected function send(string $endpoint, array $payload, string $phone): bool
     {
         $base = rtrim((string) config('services.wablas.base_url'), '/');

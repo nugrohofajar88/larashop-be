@@ -35,6 +35,17 @@ class FonnteService implements WhatsappGateway
         ], $phone);
     }
 
+    /** Kirim dokumen (PDF/dll, dari URL) via Fonnte - endpoint sama dgn sendImage. */
+    public function sendDocument(string $phone, string $documentUrl, string $filename, string $caption = ''): bool
+    {
+        return $this->send([
+            'target' => $this->normalize($phone),
+            'message' => $caption,
+            'url' => $documentUrl,
+            'filename' => $filename,
+        ], $phone);
+    }
+
     protected function filenameFromUrl(string $url): string
     {
         $name = basename((string) parse_url($url, PHP_URL_PATH));
