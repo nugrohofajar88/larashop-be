@@ -107,6 +107,17 @@ class WaOrderService
         $text = trim($message);
         $lower = strtolower($text);
 
+        // Nomor yang diblokir admin (lihat AdminCustomerController::block) tidak boleh
+        // order lewat jalur WA ini juga - jalur ini bikin/pakai User lewat
+        // findOrCreateCustomer() tanpa lewat AuthController::login(), jadi perlu
+        // dicek manual di sini.
+        $existing = User::query()->where('phone', $phone)->where('role', 'customer')->first();
+        if ($existing !== null && $existing->status !== 'active') {
+            $this->forget($phone);
+
+            return 'Maaf, nomor ini sedang tidak bisa melakukan pemesanan. Silakan hubungi admin toko.';
+        }
+
         if (in_array($lower, ['batal', '/batal', 'cancel'], true)) {
             $this->forget($phone);
 
