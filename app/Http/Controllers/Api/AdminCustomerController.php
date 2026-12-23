@@ -152,6 +152,35 @@ class AdminCustomerController extends Controller
     }
 
     /**
+     * Blokir customer: status -> inactive (AuthController::login menolak login
+     * selain status 'active') + putus semua sesi/token Sanctum yang lagi aktif,
+     * supaya device yang sudah terlanjur login pun langsung kepotong - bukan cuma
+     * dicegah login berikutnya. Reversibel via unblock().
+     */
+    public function block(User $customer): JsonResponse
+    {
+        abort_unless($customer->role === 'customer', 404);
+
+        $customer->update(['status' => 'inactive']);
+        $customer->tokens()->delete();
+
+        return response()->json([
+            'message' => 'Customer '.$customer->name.' diblokir - tidak bisa login/order sampai dibuka blokirnya.',
+        ]);
+    }
+
+    public function unblock(User $customer): JsonResponse
+    {
+        abort_unless($customer->role === 'customer', 404);
+
+        $customer->update(['status' => 'active']);
+
+        return response()->json([
+            'message' => 'Blokir customer '.$customer->name.' sudah dibuka.',
+        ]);
+    }
+
+    /**
      * Hapus/nonaktifkan BANYAK customer sekaligus.
      * - Tanpa pesanan (selain draft) → dihapus permanen.
      * - Punya pesanan → otomatis di-set status 'inactive' (riwayat dijaga).

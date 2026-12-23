@@ -131,6 +131,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::get('/customers/{customer}', [AdminCustomerController::class, 'show']);
         Route::put('/customers/{customer}', [AdminCustomerController::class, 'update']);
         Route::delete('/customers/{customer}', [AdminCustomerController::class, 'destroy']);
+        Route::post('/customers/{customer}/block', [AdminCustomerController::class, 'block']);
+        Route::post('/customers/{customer}/unblock', [AdminCustomerController::class, 'unblock']);
         Route::post('/customers/{customer}/addresses', [AdminCustomerController::class, 'storeAddress']);
         Route::put('/customers/{customer}/addresses/{address}', [AdminCustomerController::class, 'updateAddress']);
         Route::delete('/customers/{customer}/addresses/{address}', [AdminCustomerController::class, 'destroyAddress']);
