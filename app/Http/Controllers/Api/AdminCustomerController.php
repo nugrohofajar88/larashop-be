@@ -180,6 +180,29 @@ class AdminCustomerController extends Controller
         ]);
     }
 
+    /** Blokir BANYAK customer sekaligus - sama persis efeknya dgn block() single. */
+    public function bulkBlock(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'customer_codes' => ['required', 'array', 'min:1'],
+            'customer_codes.*' => ['string'],
+        ]);
+
+        $customers = User::query()
+            ->where('role', 'customer')
+            ->whereIn('code', $validated['customer_codes'])
+            ->get();
+
+        foreach ($customers as $customer) {
+            $customer->update(['status' => 'inactive']);
+            $customer->tokens()->delete();
+        }
+
+        return response()->json([
+            'message' => $customers->count().' customer diblokir.',
+        ]);
+    }
+
     /**
      * Hapus/nonaktifkan BANYAK customer sekaligus.
      * - Tanpa pesanan (selain draft) → dihapus permanen.
