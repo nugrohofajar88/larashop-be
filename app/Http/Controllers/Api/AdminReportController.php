@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CustomerAddress;
 use App\Models\Order;
 use App\Models\Reseller;
 use App\Models\ResellerCommission;
@@ -382,9 +383,9 @@ class AdminReportController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Pelanggan');
 
-        $headers = ['#', 'Nama', 'Telepon', 'Jumlah Order', 'Total Belanja', 'Tipe'];
+        $headers = ['#', 'Nama', 'Telepon', 'Alamat Pengiriman', 'Jumlah Order', 'Total Belanja', 'Tipe'];
         $sheet->fromArray($headers, null, 'A1');
-        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:G1')->getFont()->setBold(true);
 
         $rowNum = 2;
         foreach ($data as $i => $row) {
@@ -392,6 +393,7 @@ class AdminReportController extends Controller
                 $i + 1,
                 $row['name'],
                 $row['phone'],
+                $row['address'],
                 $row['order_count'],
                 $row['total_spent_value'],
                 $row['is_repeat'] ? 'Berulang' : 'Baru',
@@ -399,7 +401,7 @@ class AdminReportController extends Controller
             $rowNum++;
         }
 
-        foreach (range('A', 'F') as $col) {
+        foreach (range('A', 'G') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -416,7 +418,7 @@ class AdminReportController extends Controller
         ]);
     }
 
-    /** @return array<int, array{name:string,phone:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool}> */
+    /** @return array<int, array{name:string,phone:string,address:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool}> */
     private function buildCustomerRows(Carbon $anchor, bool $allTime = false, ?int $limit = 50): array
     {
         $revenueDate = 'COALESCE(paid_at, created_at)';
@@ -442,12 +444,24 @@ class AdminReportController extends Controller
 
         $users = User::query()->whereIn('id', $rows->pluck('user_id'))->get(['id', 'name', 'phone'])->keyBy('id');
 
-        return $rows->map(function ($r) use ($users): array {
+        // Alamat pengiriman utama (is_primary) per customer - kalau belum ada yang
+        // ditandai primary, ambil alamat tersimpan paling lama sebagai fallback.
+        $addresses = CustomerAddress::query()
+            ->whereIn('user_id', $rows->pluck('user_id'))
+            ->orderByDesc('is_primary')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('user_id')
+            ->map(fn ($group) => $group->first());
+
+        return $rows->map(function ($r) use ($users, $addresses): array {
             $user = $users->get($r->user_id);
+            $address = $addresses->get($r->user_id);
 
             return [
                 'name' => $user->name ?? 'Customer #'.$r->user_id,
                 'phone' => $user->phone ?? '-',
+                'address' => $address ? ApiData::addressSummary($address) : '-',
                 'order_count' => (int) $r->order_count,
                 'total_spent' => ApiData::rupiah((int) $r->total_spent),
                 'total_spent_value' => (int) $r->total_spent,
