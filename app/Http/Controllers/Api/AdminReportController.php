@@ -383,9 +383,9 @@ class AdminReportController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Pelanggan');
 
-        $headers = ['#', 'Nama', 'Telepon', 'Alamat', 'Kelurahan/Desa', 'Kecamatan', 'Kota/Kabupaten', 'Provinsi', 'Kode Pos', 'Jumlah Order', 'Total Belanja', 'Tipe'];
+        $headers = ['#', 'Nama', 'Telepon', 'Alamat', 'Kelurahan/Desa', 'Kecamatan', 'Kota/Kabupaten', 'Provinsi', 'Kode Pos', 'Jumlah Order', 'Total Belanja', 'Tipe', 'Order Terakhir'];
         $sheet->fromArray($headers, null, 'A1');
-        $sheet->getStyle('A1:L1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:M1')->getFont()->setBold(true);
 
         $rowNum = 2;
         foreach ($data as $i => $row) {
@@ -402,11 +402,12 @@ class AdminReportController extends Controller
                 $row['order_count'],
                 $row['total_spent_value'],
                 $row['is_repeat'] ? 'Berulang' : 'Baru',
+                $row['last_order_at'],
             ], null, "A{$rowNum}");
             $rowNum++;
         }
 
-        foreach (range('A', 'L') as $col) {
+        foreach (range('A', 'M') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -423,7 +424,7 @@ class AdminReportController extends Controller
         ]);
     }
 
-    /** @return array<int, array{name:string,phone:string,address_line:string,subdistrict:string,district:string,city:string,province:string,postal_code:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool}> */
+    /** @return array<int, array{name:string,phone:string,address_line:string,subdistrict:string,district:string,city:string,province:string,postal_code:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool,last_order_at:string}> */
     private function buildCustomerRows(Carbon $anchor, bool $allTime = false, ?int $limit = 50): array
     {
         $revenueDate = 'COALESCE(paid_at, created_at)';
@@ -459,9 +460,19 @@ class AdminReportController extends Controller
             ->groupBy('user_id')
             ->map(fn ($group) => $group->first());
 
-        return $rows->map(function ($r) use ($users, $addresses): array {
+        // Order terakhir SEPANJANG WAKTU (bukan dibatasi bulan/rentang laporan) -
+        // query terpisah, tetap scoped ke customer yang sudah kepilih di $rows.
+        $lastOrders = Order::query()
+            ->whereIn('status', self::PAID_STATUSES)
+            ->whereIn('user_id', $rows->pluck('user_id'))
+            ->selectRaw("user_id, MAX($revenueDate) as last_order_at")
+            ->groupBy('user_id')
+            ->pluck('last_order_at', 'user_id');
+
+        return $rows->map(function ($r) use ($users, $addresses, $lastOrders): array {
             $user = $users->get($r->user_id);
             $address = $addresses->get($r->user_id);
+            $lastOrderAt = $lastOrders->get($r->user_id);
 
             return [
                 'name' => $user->name ?? 'Customer #'.$r->user_id,
@@ -476,6 +487,7 @@ class AdminReportController extends Controller
                 'total_spent' => ApiData::rupiah((int) $r->total_spent),
                 'total_spent_value' => (int) $r->total_spent,
                 'is_repeat' => (int) $r->order_count > 1,
+                'last_order_at' => $lastOrderAt ? Carbon::parse($lastOrderAt)->translatedFormat('d M Y') : '-',
             ];
         })->values()->all();
     }
