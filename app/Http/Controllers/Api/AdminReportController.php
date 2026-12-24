@@ -383,9 +383,9 @@ class AdminReportController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Pelanggan');
 
-        $headers = ['#', 'Nama', 'Telepon', 'Alamat Pengiriman', 'Jumlah Order', 'Total Belanja', 'Tipe'];
+        $headers = ['#', 'Nama', 'Telepon', 'Alamat', 'Kelurahan/Desa', 'Kecamatan', 'Kota/Kabupaten', 'Provinsi', 'Kode Pos', 'Jumlah Order', 'Total Belanja', 'Tipe'];
         $sheet->fromArray($headers, null, 'A1');
-        $sheet->getStyle('A1:G1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:L1')->getFont()->setBold(true);
 
         $rowNum = 2;
         foreach ($data as $i => $row) {
@@ -393,7 +393,12 @@ class AdminReportController extends Controller
                 $i + 1,
                 $row['name'],
                 $row['phone'],
-                $row['address'],
+                $row['address_line'],
+                $row['subdistrict'],
+                $row['district'],
+                $row['city'],
+                $row['province'],
+                $row['postal_code'],
                 $row['order_count'],
                 $row['total_spent_value'],
                 $row['is_repeat'] ? 'Berulang' : 'Baru',
@@ -401,7 +406,7 @@ class AdminReportController extends Controller
             $rowNum++;
         }
 
-        foreach (range('A', 'G') as $col) {
+        foreach (range('A', 'L') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -418,7 +423,7 @@ class AdminReportController extends Controller
         ]);
     }
 
-    /** @return array<int, array{name:string,phone:string,address:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool}> */
+    /** @return array<int, array{name:string,phone:string,address_line:string,subdistrict:string,district:string,city:string,province:string,postal_code:string,order_count:int,total_spent:string,total_spent_value:int,is_repeat:bool}> */
     private function buildCustomerRows(Carbon $anchor, bool $allTime = false, ?int $limit = 50): array
     {
         $revenueDate = 'COALESCE(paid_at, created_at)';
@@ -461,7 +466,12 @@ class AdminReportController extends Controller
             return [
                 'name' => $user->name ?? 'Customer #'.$r->user_id,
                 'phone' => $user->phone ?? '-',
-                'address' => $address ? ApiData::addressSummary($address) : '-',
+                'address_line' => $address->address_line ?? '-',
+                'subdistrict' => $address->subdistrict ?? '-',
+                'district' => $address->district ?? '-',
+                'city' => $address->city ?? '-',
+                'province' => $address->province ?? '-',
+                'postal_code' => $address->postal_code ?? '-',
                 'order_count' => (int) $r->order_count,
                 'total_spent' => ApiData::rupiah((int) $r->total_spent),
                 'total_spent_value' => (int) $r->total_spent,
